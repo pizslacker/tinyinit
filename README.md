@@ -69,6 +69,10 @@ Any trailing bytes buffered when a service exits or shuts down are flushed befor
 | MAX_RESTARTS |	5 |	Disables service after consecutive crashes to prevent crash loops |
 | STABLE_RUN_S |	30s |	Uptime required to reset the restart counter and backoff delay |
 
+### Signal Handling
+- **SIGCHLD**: Sets an async-signal-safe reap flag so the main loop drains final log output and collects exited children and adopted orphans with `waitpid(-1, &status, WNOHANG)` without leaving zombies.
+- **SIGTERM / SIGINT**: Sends `SIGTERM` to all active services, drains their log pipes, waits up to 3 seconds (polling every 100 ms), and sends `SIGKILL` to any remaining processes before exiting cleanly.
+
 ## Project Structure
 
 ```text
