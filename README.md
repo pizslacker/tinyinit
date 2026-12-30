@@ -2,7 +2,7 @@
 
 ## Usage:
 
-Press d`Ctrl+C` (`SIGINT`) to trigger the graceful `SIGTERM` → wait → `SIGKILL` shutdown sequence.
+Press `Ctrl+C` (`SIGINT`) to trigger the graceful `SIGTERM` → wait → `SIGKILL` shutdown sequence.
 
 ### Example output:
 ```bash
