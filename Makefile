@@ -30,7 +30,7 @@ debug: LDFLAGS += -fsanitize=address,undefined
 debug: clean all
 
 run: $(TARGET)
-	./$(TARGET)
+	./$(TARGET) -c tinyinit.conf
 
 install: $(TARGET) tinyinit.1
 	install -d $(BINDIR) $(MANDIR)
