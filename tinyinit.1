@@ -3,12 +3,15 @@
 tinyinit \- minimal zero-dependency C99 service supervisor and init daemon
 .SH SYNOPSIS
 .B tinyinit
+.RB [ \-c
+.IR config_file ]
 .SH DESCRIPTION
 .B tinyinit
 is a minimal, zero-dependency C99 service supervisor and
 .BR init (1)
 daemon for POSIX/Linux systems.
-It spawns configured child services via
+It reads supervised service definitions from a configuration file, spawns
+child services via
 .BR fork (2)
 and
 .BR execvp (3),
@@ -19,6 +22,57 @@ graceful shutdown on
 .B SIGTERM
 or
 .BR SIGINT .
+.SH OPTIONS
+.TP
+.BI \-c " config_file"
+Path to the configuration file defining supervised services.
+If omitted,
+.B tinyinit
+defaults to
+.IR /etc/tinyinit.conf .
+.TP
+.BR \-h ", " \-\-help
+Display usage information and exit with status
+.BR 0 .
+.SH CONFIGURATION FORMAT
+Each non-empty, non-comment line (lines starting with
+.BR # )
+defines one service using whitespace-separated fields:
+.PP
+.RS
+.nf
+<name> <restart> <command> [args...]
+.fi
+.RE
+.TP
+.I name
+A short identifier used in supervisor log messages.
+.TP
+.I restart
+Restart policy when the service exits or is terminated:
+.B always
+(or
+.BR 1 ,
+.BR yes ,
+.BR true )
+to respawn after
+.B RESTART_DELAY_S
+(2 seconds), or
+.B no
+(or
+.BR 0 ,
+.BR never ,
+.BR false )
+to run once.
+.TP
+.I command [args...]
+Executable and optional arguments passed to
+.BR execvp (3).
+Single
+.RB ( '...' )
+and double
+.RB ( "..." )
+quotes are supported for arguments containing whitespace.
 .SH SIGNAL HANDLING
 .TP
 .B SIGCHLD
@@ -38,36 +92,52 @@ to any process still running before exiting.
 .IP \(bu 2
 Supervises up to
 .B MAX_SERVICES
-(16) configured services.
-.IP \(bu 2
-Each service marked for restart is respawned after
-.B RESTART_DELAY_S
-(2 seconds) once reaped.
+(16) configured services with up to
+.B MAX_ARGS
+(32) arguments each.
 .IP \(bu 2
 Any unrecognized child PID reaped via
 .BR waitpid (2)
 is logged as an adopted orphan, making
 .B tinyinit
 suitable for PID 1 in minimal containers or chroots.
+.SH FILES
+.TP
+.I /etc/tinyinit.conf
+Default configuration file path when
+.B \-c
+is not specified.
 .SH EXIT STATUS
 Returns
 .B 0
 after completing a clean shutdown on
 .B SIGTERM
 or
-.BR SIGINT .
+.BR SIGINT ,
+or when invoked with
+.BR \-h / \-\-help .
 Returns
 .B 1
-if signal handler installation via
-.BR sigaction (2)
-fails.
+on invalid CLI arguments, signal installation failure via
+.BR sigaction (2),
+or configuration parsing errors.
 .SH EXAMPLES
-Build and run the supervisor directly:
+Sample configuration file:
 .PP
 .RS
 .nf
-make
-\&./tinyinit
+# <name> <restart> <command> [args...]
+worker-a always sh -c "sleep 3; exit 0"
+worker-b always sleep 30
+oneshot  no     echo "boot complete"
+.fi
+.RE
+.PP
+Run with an explicit configuration file:
+.PP
+.RS
+.nf
+tinyinit -c ./tinyinit.conf
 .fi
 .RE
 .PP
@@ -76,7 +146,7 @@ Build with AddressSanitizer and UndefinedBehaviorSanitizer enabled:
 .RS
 .nf
 make debug
-\&./tinyinit
+\&./tinyinit -c ./tinyinit.conf
 .fi
 .RE
 .SH SEE ALSO
