@@ -52,7 +52,7 @@ tinyinit/
 │   └── tinyinit.c         # Config parser, signal handling, supervisor loop, backoff logic
 ├── tinyinit.1             # groff manual page
 ├── Makefile               # C99 release, debug (ASan/UBSan), install, uninstall, clean
-├── LICENSE                # MIT License
+├── LICENSE                # GPLv3 License
 └── README.md              # Project overview and usage
 ```
 
