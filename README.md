@@ -26,6 +26,13 @@ oneshot  no     echo "boot complete"
 - `restart`: `always` (`1`, `yes`, `true`) to respawn on exit with exponential backoff, or `no` (`0`, `never`, `false`) to run once.
 - `command [args...]`: Executable and arguments passed to `execvp`. Single (`'...'`) and double (`"..."`) quotes are supported for arguments with spaces.
 
+### Logging
+
+Each service's `stdout` and `stderr` are redirected into a per-service pipe (`O_NONBLOCK`, `FD_CLOEXEC`) polled by the supervisor event loop. Lines are flushed as:
+```text
+[2026-12-30T17:52:10] [tinyinit] starting supervisor (pid=1234, config=./tinyinit.conf, 2 services)
+[2026-12-30T17:52:10] [oneshot] boot complete
+```
 
 ### Example output:
 ```bash
