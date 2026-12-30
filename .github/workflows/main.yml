@@ -31,15 +31,20 @@ jobs:
       - name: Debug ASan/UBSan build (${{ matrix.cc }})
         run: make debug CC=${{ matrix.cc }}
 
-      - name: Smoke test -c config & shutdown under ASan/UBSan (${{ matrix.cc }})
+      - name: Smoke test -c config, -l log timestamps & shutdown under ASan/UBSan (${{ matrix.cc }})
         run: |
           cat <<'EOF' > /tmp/tinyinit-ci.conf
           # Sample CI config
           worker-a always sh -c "sleep 5; exit 0"
           oneshot  no     echo "ci smoke test ok"
           EOF
-          timeout -s TERM 1 ./tinyinit -c /tmp/tinyinit-ci.conf || [ $? -eq 124 ] || [ $? -eq 0 ]
-          rm -f /tmp/tinyinit-ci.conf
+          rm -f /tmp/tinyinit-ci.log
+          timeout -s TERM 1 ./tinyinit -c /tmp/tinyinit-ci.conf -l /tmp/tinyinit-ci.log || [ $? -eq 124 ] || [ $? -eq 0 ]
+          cat /tmp/tinyinit-ci.log
+          grep -Eq '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\] \[tinyinit\] starting supervisor' /tmp/tinyinit-ci.log
+          grep -Eq '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\] \[oneshot\] ci smoke test ok$' /tmp/tinyinit-ci.log
+          grep -Eq '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\] \[tinyinit\] shutdown complete$' /tmp/tinyinit-ci.log
+          rm -f /tmp/tinyinit-ci.conf /tmp/tinyinit-ci.log
 
   lint-man:
     name: Manpage Lint
