@@ -30,6 +30,7 @@ jobs:
 
       - name: Debug ASan/UBSan build (${{ matrix.cc }})
         run: make debug CC=${{ matrix.cc }}
+<<<<<<< HEAD
 
       - name: Smoke test -c config & shutdown under ASan/UBSan (${{ matrix.cc }})
         run: |
@@ -41,7 +42,12 @@ jobs:
           timeout -s TERM 1 ./tinyinit -c /tmp/tinyinit-ci.conf || [ $? -eq 124 ] || [ $? -eq 0 ]
           rm -f /tmp/tinyinit-ci.conf
 
+=======
+>>>>>>> 676c45098d91ef5a0b6120635d3317617089aa2e
 
+      - name: Smoke test shutdown under ASan/UBSan (${{ matrix.cc }})
+        run: |
+          timeout -s TERM 1 ./tinyinit || [ $? -eq 124 ] || [ $? -eq 0 ]
 
   lint-man:
     name: Manpage Lint
