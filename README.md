@@ -15,26 +15,47 @@ It parses supervised service definitions from `/etc/tinyinit.conf` (or `-c <conf
 
 Press `Ctrl+C` (`SIGINT`) to trigger the graceful `SIGTERM` → wait → `SIGKILL` shutdown sequence.
 
-### Example output:
+### Example default output:
 ```bash
-$ ./tinyinit -c tinyinit.conf 
-[2026-12-30T18:01:12] [tinyinit] starting supervisor (pid=2499042, config=tinyinit.conf, 3 services)
-[2026-12-30T18:01:12] [tinyinit] started (pid=2499043)
-[2026-12-30T18:01:12] [tinyinit] started (pid=2499044)
-[2026-12-30T18:01:12] [tinyinit] started (pid=2499045)
-[2026-12-30T18:01:12] [oneshot] boot complete
-[2026-12-30T18:01:12] [tinyinit] oneshot (pid=2499045) exited with status 0
-[2026-12-30T18:01:15] [tinyinit] worker-a (pid=2499043) exited with status 0
-[2026-12-30T18:01:15] [tinyinit] scheduling restart 1/5 for worker-a in 2s
-[2026-12-30T18:01:17] [tinyinit] started (pid=2499078)
-[2026-12-30T18:01:20] [tinyinit] worker-a (pid=2499078) exited with status 0
-[2026-12-30T18:01:20] [tinyinit] scheduling restart 2/5 for worker-a in 4s
-[2026-12-30T18:01:24] [tinyinit] started (pid=2499125)
-[2026-12-30T18:01:27] [tinyinit] worker-a (pid=2499125) exited with status 0
-[2026-12-30T18:01:27] [tinyinit] scheduling restart 3/5 for worker-a in 8s
-^C[2026-12-30T18:01:28] [tinyinit] shutting down services...
-[2026-12-30T18:01:28] [tinyinit] worker-b (pid=2499044) killed by signal 2
-[2026-12-30T18:01:28] [tinyinit] shutdown complete
+$ ./tinyinit -c tinyinit.conf
+[2026-12-30T21:11:52] [tinyinit] starting supervisor (pid=2555834, config=tinyinit.conf, 3 services)
+[2026-12-30T21:11:52] [tinyinit] started (pid=2555835)
+[2026-12-30T21:11:52] [tinyinit] started (pid=2555836)
+[2026-12-30T21:11:52] [tinyinit] started (pid=2555837)
+[2026-12-30T21:11:52] [oneshot] boot complete
+[2026-12-30T21:11:52] [tinyinit] oneshot (pid=2555837) exited with status 0
+[2026-12-30T21:11:55] [tinyinit] worker-a (pid=2555835) exited with status 0
+[2026-12-30T21:11:55] [tinyinit] scheduling restart 1/5 for worker-a in 2s
+[2026-12-30T21:11:57] [tinyinit] started (pid=2555857)
+[2026-12-30T21:12:00] [tinyinit] worker-a (pid=2555857) exited with status 0
+[2026-12-30T21:12:00] [tinyinit] scheduling restart 2/5 for worker-a in 4s
+[2026-12-30T21:12:04] [tinyinit] started (pid=2555897)
+[2026-12-30T21:12:07] [tinyinit] worker-a (pid=2555897) exited with status 0
+[2026-12-30T21:12:07] [tinyinit] scheduling restart 3/5 for worker-a in 8s
+[2026-12-30T21:12:15] [tinyinit] started (pid=2555952)
+[2026-12-30T21:12:18] [tinyinit] worker-a (pid=2555952) exited with status 0
+[2026-12-30T21:12:18] [tinyinit] scheduling restart 4/5 for worker-a in 16s
+[2026-12-30T21:12:22] [tinyinit] worker-b (pid=2555836) exited with status 0
+[2026-12-30T21:12:22] [tinyinit] scheduling restart 1/5 for worker-b in 2s
+[2026-12-30T21:12:24] [tinyinit] started (pid=2556000)
+[2026-12-30T21:12:34] [tinyinit] started (pid=2556041)
+[2026-12-30T21:12:37] [tinyinit] worker-a (pid=2556041) exited with status 0
+[2026-12-30T21:12:37] [tinyinit] scheduling restart 5/5 for worker-a in 32s
+[2026-12-30T21:12:54] [tinyinit] worker-b (pid=2556000) exited with status 0
+[2026-12-30T21:12:54] [tinyinit] scheduling restart 1/5 for worker-b in 2s
+[2026-12-30T21:12:56] [tinyinit] started (pid=2556163)
+[2026-12-30T21:13:09] [tinyinit] started (pid=2556227)
+[2026-12-30T21:13:12] [tinyinit] worker-a (pid=2556227) exited with status 0
+[2026-12-30T21:13:12] [tinyinit] worker-a reached max restarts (5); disabling to prevent crash loop
+[2026-12-30T21:13:26] [tinyinit] worker-b (pid=2556163) exited with status 0
+[2026-12-30T21:13:26] [tinyinit] scheduling restart 1/5 for worker-b in 2s
+[2026-12-30T21:13:28] [tinyinit] started (pid=2556332)
+[2026-12-30T21:13:58] [tinyinit] worker-b (pid=2556332) exited with status 0
+[2026-12-30T21:13:58] [tinyinit] scheduling restart 1/5 for worker-b in 2s
+[2026-12-30T21:14:00] [tinyinit] started (pid=2556478)
+^C[2026-12-30T21:14:04] [tinyinit] shutting down services...
+[2026-12-30T21:14:04] [tinyinit] worker-b (pid=2556478) killed by signal 2
+[2026-12-30T21:14:04] [tinyinit] shutdown complete
 ```
 
 ### Configuration format
