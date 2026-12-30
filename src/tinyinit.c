@@ -20,6 +20,8 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -30,22 +32,34 @@
 #include <time.h>
 #include <unistd.h>
 
-#define MAX_SERVICES    16
-#define MAX_ARGS        32
-#define RESTART_DELAY_S 2
-#define DEFAULT_CONF    "/etc/tinyinit.conf"
+#define MAX_SERVICES        16
+#define MAX_ARGS            32
+#define LOG_BUF_SIZE        1024
+#define RESTART_DELAY_S     2
+#define MAX_RESTART_DELAY_S 60
+#define MAX_RESTARTS        5
+#define STABLE_RUN_S        30
+#define DEFAULT_CONF        "/etc/tinyinit.conf"
 
 typedef struct {
     char  *name;
     char **argv;
     size_t argc;
     pid_t  pid;
+    int    log_fd;
+    char   log_buf[LOG_BUF_SIZE];
+    size_t log_len;
     int    restart;
+    int    restarts;
+    int    backoff_s;
+    int    disabled;
+    time_t started_at;
     time_t next_start;
 } service_t;
 
 static volatile sig_atomic_t g_stop = 0;
 static volatile sig_atomic_t g_reap = 0;
+static FILE *g_log_fp = NULL;
 
 static void handle_signal(int sig) {
     if (sig == SIGCHLD) {
@@ -68,8 +82,69 @@ static int install_signals(void) {
     return 0;
 }
 
+static void write_log_line(const char *tag, const char *line, size_t len) {
+    FILE *out = g_log_fp ? g_log_fp : stdout;
+    time_t now = time(NULL);
+    struct tm tm_buf;
+    char ts[32];
+
+    if (localtime_r(&now, &tm_buf) != NULL) {
+        strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%S", &tm_buf);
+    } else {
+        snprintf(ts, sizeof(ts), "0000-00-00T00:00:00");
+    }
+
+    fprintf(out, "[%s] [%s] %.*s\n", ts, tag, (int)len, line);
+    fflush(out);
+}
+
+static void close_log_fd(service_t *svc) {
+    if (svc->log_len > 0) {
+        write_log_line(svc->name, svc->log_buf, svc->log_len);
+        svc->log_len = 0;
+    }
+    if (svc->log_fd >= 0) {
+        close(svc->log_fd);
+        svc->log_fd = -1;
+    }
+}
+
+static void drain_service_log(service_t *svc) {
+    if (svc->log_fd < 0) return;
+
+    char chunk[512];
+    for (;;) {
+        ssize_t n = read(svc->log_fd, chunk, sizeof(chunk));
+        if (n > 0) {
+            for (ssize_t i = 0; i < n; i++) {
+                char c = chunk[i];
+                if (c == '\n') {
+                    write_log_line(svc->name, svc->log_buf, svc->log_len);
+                    svc->log_len = 0;
+                } else if (c != '\r') {
+                    if (svc->log_len >= LOG_BUF_SIZE - 1) {
+                        write_log_line(svc->name, svc->log_buf, svc->log_len);
+                        svc->log_len = 0;
+                    }
+                    svc->log_buf[svc->log_len++] = c;
+                }
+            }
+        } else if (n == 0) {
+            /* EOF: child closed stdout/stderr */
+            close_log_fd(svc);
+            return;
+        } else {
+            if (errno == EINTR) continue;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) return;
+            close_log_fd(svc);
+            return;
+        }
+    }
+}
+
 static void free_services(service_t *svcs, size_t n_svcs) {
     for (size_t i = 0; i < n_svcs; i++) {
+        close_log_fd(&svcs[i]);
         free(svcs[i].name);
         if (svcs[i].argv) {
             for (size_t j = 0; j < svcs[i].argc; j++) {
@@ -200,7 +275,13 @@ static int load_config(const char *path, service_t *svcs, size_t *out_n) {
         svcs[n].argv       = argv;
         svcs[n].argc       = argc;
         svcs[n].pid        = -1;
+        svcs[n].log_fd     = -1;
+        svcs[n].log_len    = 0;
         svcs[n].restart    = restart;
+        svcs[n].restarts   = 0;
+        svcs[n].backoff_s  = RESTART_DELAY_S;
+        svcs[n].disabled   = 0;
+        svcs[n].started_at = 0;
         svcs[n].next_start = 0;
         n++;
     }
@@ -215,24 +296,93 @@ static int load_config(const char *path, service_t *svcs, size_t *out_n) {
     return 0;
 }
 
+static int set_nonblock_cloexec(int fd) {
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0) return -1;
+    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) return -1;
+
+    int fdflags = fcntl(fd, F_GETFD, 0);
+    if (fdflags < 0) return -1;
+    if (fcntl(fd, F_SETFD, fdflags | FD_CLOEXEC) < 0) return -1;
+    return 0;
+}
+
 static int spawn_service(service_t *svc) {
+    int pipefd[2];
+    if (pipe(pipefd) != 0) {
+        fprintf(stderr, "tinyinit: pipe(%s) failed: %s\n",
+                svc->name, strerror(errno));
+        return -1;
+    }
+
     pid_t pid = fork();
     if (pid < 0) {
         fprintf(stderr, "tinyinit: fork(%s) failed: %s\n",
                 svc->name, strerror(errno));
+        close(pipefd[0]);
+        close(pipefd[1]);
         return -1;
     }
     if (pid == 0) {
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0 ||
+            dup2(pipefd[1], STDERR_FILENO) < 0) {
+            _exit(126);
+        }
+        close(pipefd[1]);
         execvp(svc->argv[0], svc->argv);
-        fprintf(stderr, "tinyinit: execvp(%s) failed: %s\n",
+        fprintf(stderr, "execvp(%s) failed: %s\n",
                 svc->argv[0], strerror(errno));
         _exit(127);
     }
 
-    svc->pid = pid;
-    printf("tinyinit: started %s (pid=%ld)\n", svc->name, (long)pid);
-    fflush(stdout);
+    close(pipefd[1]);
+    set_nonblock_cloexec(pipefd[0]);
+
+    close_log_fd(svc);
+    svc->log_fd     = pipefd[0];
+    svc->log_len    = 0;
+    svc->pid        = pid;
+    svc->started_at = time(NULL);
+
+    char msg[128];
+    snprintf(msg, sizeof(msg), "started (pid=%ld)", (long)pid);
+    write_log_line("tinyinit", msg, strlen(msg));
     return 0;
+}
+
+static void schedule_restart(service_t *svc, time_t now) {
+    /* If it ran stably long enough, reset backoff and crash counter. */
+    if (svc->started_at > 0 && (now - svc->started_at) >= STABLE_RUN_S) {
+        svc->restarts  = 0;
+        svc->backoff_s = RESTART_DELAY_S;
+    }
+
+    if (svc->restarts >= MAX_RESTARTS) {
+        svc->disabled = 1;
+        char msg[160];
+        snprintf(msg, sizeof(msg),
+                 "%s reached max restarts (%d); disabling to prevent crash loop",
+                 svc->name, MAX_RESTARTS);
+        write_log_line("tinyinit", msg, strlen(msg));
+        return;
+    }
+
+    int delay = svc->backoff_s;
+    svc->restarts++;
+    svc->next_start = now + delay;
+
+    if (svc->backoff_s < MAX_RESTART_DELAY_S) {
+        int next_backoff = svc->backoff_s * 2;
+        svc->backoff_s = (next_backoff > MAX_RESTART_DELAY_S)
+                         ? MAX_RESTART_DELAY_S
+                         : next_backoff;
+    }
+
+    char msg[160];
+    snprintf(msg, sizeof(msg), "scheduling restart %d/%d for %s in %ds",
+             svc->restarts, MAX_RESTARTS, svc->name, delay);
+    write_log_line("tinyinit", msg, strlen(msg));
 }
 
 static void reap_children(service_t *svcs, size_t n_svcs) {
@@ -249,28 +399,38 @@ static void reap_children(service_t *svcs, size_t n_svcs) {
         }
 
         if (idx < n_svcs) {
+            /* Drain any final output written right before exit */
+            drain_service_log(&svcs[idx]);
+            close_log_fd(&svcs[idx]);
+
+            char msg[160];
             if (WIFEXITED(status)) {
-                printf("tinyinit: %s (pid=%ld) exited with status %d\n",
-                       svcs[idx].name, (long)pid, WEXITSTATUS(status));
+                snprintf(msg, sizeof(msg), "%s (pid=%ld) exited with status %d",
+                         svcs[idx].name, (long)pid, WEXITSTATUS(status));
             } else if (WIFSIGNALED(status)) {
-                printf("tinyinit: %s (pid=%ld) killed by signal %d\n",
-                       svcs[idx].name, (long)pid, WTERMSIG(status));
+                snprintf(msg, sizeof(msg), "%s (pid=%ld) killed by signal %d",
+                         svcs[idx].name, (long)pid, WTERMSIG(status));
+            } else {
+                snprintf(msg, sizeof(msg), "%s (pid=%ld) terminated",
+                         svcs[idx].name, (long)pid);
             }
+            write_log_line("tinyinit", msg, strlen(msg));
+
             svcs[idx].pid = -1;
-            if (!g_stop && svcs[idx].restart) {
-                svcs[idx].next_start = time(NULL) + RESTART_DELAY_S;
+            if (!g_stop && svcs[idx].restart && !svcs[idx].disabled) {
+                schedule_restart(&svcs[idx], time(NULL));
             }
         } else {
-            /* Adopted orphan process (important if running as PID 1) */
-            printf("tinyinit: reaped orphan pid=%ld\n", (long)pid);
+            char msg[96];
+            snprintf(msg, sizeof(msg), "reaped orphan pid=%ld", (long)pid);
+            write_log_line("tinyinit", msg, strlen(msg));
         }
-        fflush(stdout);
     }
 }
 
 static void shutdown_services(service_t *svcs, size_t n_svcs) {
-    printf("tinyinit: shutting down services...\n");
-    fflush(stdout);
+    const char *start_msg = "shutting down services...";
+    write_log_line("tinyinit", start_msg, strlen(start_msg));
 
     for (size_t i = 0; i < n_svcs; i++) {
         if (svcs[i].pid > 0) {
@@ -278,8 +438,10 @@ static void shutdown_services(service_t *svcs, size_t n_svcs) {
         }
     }
 
-    /* Give children up to 3 seconds to exit cleanly before SIGKILL */
     for (int t = 0; t < 30; t++) {
+        for (size_t i = 0; i < n_svcs; i++) {
+            drain_service_log(&svcs[i]);
+        }
         reap_children(svcs, n_svcs);
         int alive = 0;
         for (size_t i = 0; i < n_svcs; i++) {
@@ -293,8 +455,10 @@ static void shutdown_services(service_t *svcs, size_t n_svcs) {
 
     for (size_t i = 0; i < n_svcs; i++) {
         if (svcs[i].pid > 0) {
-            printf("tinyinit: sending SIGKILL to %s (pid=%ld)\n",
-                   svcs[i].name, (long)svcs[i].pid);
+            char msg[128];
+            snprintf(msg, sizeof(msg), "sending SIGKILL to %s (pid=%ld)",
+                     svcs[i].name, (long)svcs[i].pid);
+            write_log_line("tinyinit", msg, strlen(msg));
             kill(svcs[i].pid, SIGKILL);
         }
     }
@@ -303,6 +467,7 @@ static void shutdown_services(service_t *svcs, size_t n_svcs) {
 
 int main(int argc, char *argv[]) {
     const char *conf_path = DEFAULT_CONF;
+    const char *log_path  = NULL;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-c") == 0) {
@@ -311,18 +476,34 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
             conf_path = argv[++i];
+        } else if (strcmp(argv[i], "-l") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "tinyinit: -l requires a log file path\n");
+                return 1;
+            }
+            log_path = argv[++i];
         } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            fprintf(stderr, "Usage: %s [-c <config_file>]\n", argv[0]);
+            fprintf(stderr, "Usage: %s [-c <config_file>] [-l <log_file>]\n", argv[0]);
             return 0;
         } else {
             fprintf(stderr, "tinyinit: unknown argument '%s'\n", argv[i]);
-            fprintf(stderr, "Usage: %s [-c <config_file>]\n", argv[0]);
+            fprintf(stderr, "Usage: %s [-c <config_file>] [-l <log_file>]\n", argv[0]);
+            return 1;
+        }
+    }
+
+    if (log_path) {
+        g_log_fp = fopen(log_path, "a");
+        if (!g_log_fp) {
+            fprintf(stderr, "tinyinit: cannot open log file '%s': %s\n",
+                    log_path, strerror(errno));
             return 1;
         }
     }
 
     if (install_signals() != 0) {
         perror("sigaction");
+        if (g_log_fp) fclose(g_log_fp);
         return 1;
     }
 
@@ -331,18 +512,44 @@ int main(int argc, char *argv[]) {
     size_t n_services = 0;
 
     if (load_config(conf_path, services, &n_services) != 0) {
+        if (g_log_fp) fclose(g_log_fp);
         return 1;
     }
 
-    printf("tinyinit: starting supervisor (pid=%ld, config=%s, %zu services)\n",
-           (long)getpid(), conf_path, n_services);
-    fflush(stdout);
+    char init_msg[256];
+    snprintf(init_msg, sizeof(init_msg),
+             "starting supervisor (pid=%ld, config=%s, %zu services)",
+             (long)getpid(), conf_path, n_services);
+    write_log_line("tinyinit", init_msg, strlen(init_msg));
 
     for (size_t i = 0; i < n_services; i++) {
         spawn_service(&services[i]);
     }
 
+    struct pollfd pfds[MAX_SERVICES];
+    size_t pfd_map[MAX_SERVICES];
+
     while (!g_stop) {
+        nfds_t nfds = 0;
+        for (size_t i = 0; i < n_services; i++) {
+            if (services[i].log_fd >= 0) {
+                pfds[nfds].fd      = services[i].log_fd;
+                pfds[nfds].events  = POLLIN;
+                pfds[nfds].revents = 0;
+                pfd_map[nfds]      = i;
+                nfds++;
+            }
+        }
+
+        int rc = poll(pfds, nfds, 250); /* 250 ms max tick */
+        if (rc > 0) {
+            for (nfds_t k = 0; k < nfds; k++) {
+                if (pfds[k].revents & (POLLIN | POLLHUP | POLLERR)) {
+                    drain_service_log(&services[pfd_map[k]]);
+                }
+            }
+        }
+
         if (g_reap) {
             g_reap = 0;
             reap_children(services, n_services);
@@ -351,17 +558,17 @@ int main(int argc, char *argv[]) {
         time_t now = time(NULL);
         for (size_t i = 0; i < n_services; i++) {
             if (services[i].pid < 0 && services[i].restart &&
-                now >= services[i].next_start) {
+                !services[i].disabled && now >= services[i].next_start) {
                 spawn_service(&services[i]);
             }
         }
-
-        struct timespec ts = { 0, 250000000L }; /* 250 ms tick */
-        nanosleep(&ts, NULL);
     }
 
     shutdown_services(services, n_services);
     free_services(services, n_services);
-    printf("tinyinit: shutdown complete\n");
+
+    const char *done_msg = "shutdown complete";
+    write_log_line("tinyinit", done_msg, strlen(done_msg));
+    if (g_log_fp) fclose(g_log_fp);
     return 0;
 }
