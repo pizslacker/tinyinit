@@ -2,6 +2,10 @@
 
 ## Usage:
 
+```bash
+./tinyinit [-c <config_file>]
+```
+
 Press `Ctrl+C` (`SIGINT`) to trigger the graceful `SIGTERM` → wait → `SIGKILL` shutdown sequence.
 
 ### Example output:
