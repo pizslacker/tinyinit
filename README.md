@@ -7,7 +7,7 @@ It parses supervised service definitions from `/etc/tinyinit.conf` (or `-c <conf
 ## Usage:
 
 ```bash
-./tinyinit [-c <config_file>]
+./tinyinit [-c <config_file>] [-l <log_file>}
 ```
 - `-c <config_file>`: Path to the service configuration file (defaults to `/etc/tinyinit.conf`).
 - `-l <log_file>`: Append timestamped supervisor and service output to `<log_file>` (defaults to `stdout`).
