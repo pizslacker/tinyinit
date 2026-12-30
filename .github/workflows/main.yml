@@ -31,9 +31,15 @@ jobs:
       - name: Debug ASan/UBSan build (${{ matrix.cc }})
         run: make debug CC=${{ matrix.cc }}
 
-      - name: Smoke test shutdown under ASan/UBSan (${{ matrix.cc }})
+      - name: Smoke test -c config & shutdown under ASan/UBSan (${{ matrix.cc }})
         run: |
-          timeout -s TERM 1 ./tinyinit || [ $? -eq 124 ] || [ $? -eq 0 ]
+          cat <<'EOF' > /tmp/tinyinit-ci.conf
+          # Sample CI config
+          worker-a always sh -c "sleep 5; exit 0"
+          oneshot  no     echo "ci smoke test ok"
+          EOF
+          timeout -s TERM 1 ./tinyinit -c /tmp/tinyinit-ci.conf || [ $? -eq 124 ] || [ $? -eq 0 ]
+          rm -f /tmp/tinyinit-ci.conf
 
   lint-man:
     name: Manpage Lint
