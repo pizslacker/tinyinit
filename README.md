@@ -1,5 +1,7 @@
 # tinyinit
 
+A minimal, zero-dependency C99 service supervisor and `init` daemon for POSIX/Linux systems. It parses supervised service definitions from `/etc/tinyinit.conf` (or `-c <config_file>`), spawns children via `fork`/`execvp`, reaps exited processes and adopted orphans asynchronously on `SIGCHLD`, applies exponential restart backoff with crash-loop protection, and performs a graceful `SIGTERM` → `SIGKILL` shutdown on exit.
+
 ## Usage:
 
 ```bash
