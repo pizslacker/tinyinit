@@ -7,8 +7,8 @@ on:
     branches: [ main, master ]
 
 jobs:
-  build-and-check:
-    name: build-and-check (${{ matrix.cc }})
+  build-and-test:
+    name: build-and-test (${{ matrix.cc }})
     runs-on: ubuntu-latest
 
     strategy:
@@ -25,15 +25,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential clang
 
-      - name: Release build (${{ matrix.cc }})
+      - name: Build elflinker (${{ matrix.cc }})
         run: make clean && make CC=${{ matrix.cc }}
 
-      - name: Debug ASan/UBSan build (${{ matrix.cc }})
-        run: make debug CC=${{ matrix.cc }}
+      - name: Run symtab_t unit test (${{ matrix.cc }})
+        run: make test-symtab CC=${{ matrix.cc }}
 
-      - name: Smoke test shutdown under ASan/UBSan (${{ matrix.cc }})
-        run: |
-          timeout -s TERM 1 ./tinyinit || [ $? -eq 124 ] || [ $? -eq 0 ]
+      - name: Run ASan/UBSan linker test (${{ matrix.cc }})
+        run: make test CC=${{ matrix.cc }}
+
+      - name: Run segment & R_X86_64_64 test (${{ matrix.cc }})
+        run: make test-segments CC=${{ matrix.cc }}
+
+      - name: Run static archive (.a) test (${{ matrix.cc }})
+        run: make test-archive CC=${{ matrix.cc }}
+
+      - name: Run linked executable test (${{ matrix.cc }})
+        run: make run CC=${{ matrix.cc }}
+
 
   lint-man:
     name: Manpage Lint
