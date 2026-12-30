@@ -1,6 +1,10 @@
 # tinyinit
 
-## Example output:
+## Usage:
+
+Press d`Ctrl+C` (`SIGINT`) to trigger the graceful `SIGTERM` → wait → `SIGKILL` shutdown sequence.
+
+### Example output:
 ```bash
 ./tinyinit 
 tinyinit: starting supervisor (pid=2448361, 2 services)
