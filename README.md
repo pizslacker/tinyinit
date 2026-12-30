@@ -33,6 +33,19 @@ Each service's `stdout` and `stderr` are redirected into a per-service pipe (`O_
 [2026-12-30T17:52:10] [tinyinit] starting supervisor (pid=1234, config=./tinyinit.conf, 2 services)
 [2026-12-30T17:52:10] [oneshot] boot complete
 ```
+Any trailing bytes buffered when a service exits or shuts down are flushed before closing the pipe.
+
+### Supervision & Crash-Loop Protection
+
+| Setting |	Default |	Behavior |
+| :--- | :--- | :--- |
+| MAX_SERVICES	| 16	| Maximum supervised services per config |
+| MAX_ARGS	| 32	| Maximum arguments per service |
+| LOG_BUF_SIZE |	1024	| Per-service line buffer size in bytes |
+| RESTART_DELAY_S |	2s |	Initial restart delay on failure |
+| MAX_RESTART_DELAY_S |	60s |	Cap for exponential backoff (2s → 4s → 8s → ...) |
+| MAX_RESTARTS |	5 |	Disables service after consecutive crashes to prevent crash loops |
+| STABLE_RUN_S |	30s |	Uptime required to reset the restart counter and backoff delay |
 
 ### Example output:
 ```bash
