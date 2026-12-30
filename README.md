@@ -6,7 +6,7 @@ Press `Ctrl+C` (`SIGINT`) to trigger the graceful `SIGTERM` → wait → `SIGKIL
 
 ### Example output:
 ```bash
-./tinyinit 
+$ ./tinyinit 
 tinyinit: starting supervisor (pid=2448361, 2 services)
 tinyinit: started worker-a (pid=2448362)
 tinyinit: started worker-b (pid=2448363)
