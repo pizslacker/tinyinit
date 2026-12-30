@@ -25,20 +25,24 @@ oneshot  no     echo "boot complete"
 
 ### Example output:
 ```bash
-$ ./tinyinit 
-tinyinit: starting supervisor (pid=2448361, 2 services)
-tinyinit: started worker-a (pid=2448362)
-tinyinit: started worker-b (pid=2448363)
-tinyinit: worker-a (pid=2448362) exited with status 0
-tinyinit: started worker-a (pid=2448406)
-tinyinit: worker-a (pid=2448406) exited with status 0
-tinyinit: started worker-a (pid=2448437)
-tinyinit: worker-a (pid=2448437) exited with status 0
-tinyinit: started worker-a (pid=2448477)
-^Ctinyinit: shutting down services...
-tinyinit: worker-a (pid=2448477) killed by signal 15
-tinyinit: worker-b (pid=2448363) killed by signal 2
-tinyinit: shutdown complete
+$ ./tinyinit -c tinyinit.conf 
+[2026-12-30T18:01:12] [tinyinit] starting supervisor (pid=2499042, config=tinyinit.conf, 3 services)
+[2026-12-30T18:01:12] [tinyinit] started (pid=2499043)
+[2026-12-30T18:01:12] [tinyinit] started (pid=2499044)
+[2026-12-30T18:01:12] [tinyinit] started (pid=2499045)
+[2026-12-30T18:01:12] [oneshot] boot complete
+[2026-12-30T18:01:12] [tinyinit] oneshot (pid=2499045) exited with status 0
+[2026-12-30T18:01:15] [tinyinit] worker-a (pid=2499043) exited with status 0
+[2026-12-30T18:01:15] [tinyinit] scheduling restart 1/5 for worker-a in 2s
+[2026-12-30T18:01:17] [tinyinit] started (pid=2499078)
+[2026-12-30T18:01:20] [tinyinit] worker-a (pid=2499078) exited with status 0
+[2026-12-30T18:01:20] [tinyinit] scheduling restart 2/5 for worker-a in 4s
+[2026-12-30T18:01:24] [tinyinit] started (pid=2499125)
+[2026-12-30T18:01:27] [tinyinit] worker-a (pid=2499125) exited with status 0
+[2026-12-30T18:01:27] [tinyinit] scheduling restart 3/5 for worker-a in 8s
+^C[2026-12-30T18:01:28] [tinyinit] shutting down services...
+[2026-12-30T18:01:28] [tinyinit] worker-b (pid=2499044) killed by signal 2
+[2026-12-30T18:01:28] [tinyinit] shutdown complete
 ```
 
 ## Project Structure
