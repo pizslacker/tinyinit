@@ -20,7 +20,21 @@ tinyinit: started worker-a (pid=2448477)
 tinyinit: worker-a (pid=2448477) killed by signal 15
 tinyinit: worker-b (pid=2448363) killed by signal 2
 tinyinit: shutdown complete
+```
 
+## Project Structure
+
+```text
+tinyinit/
+├── .github/
+│   └── workflows/
+│       └── main.yml       # GitHub Actions CI (GCC + Clang matrix, ASan/UBSan smoke test)
+├── src/
+│   └── tinyinit.c         # Config parser, signal handling, supervisor loop, backoff logic
+├── tinyinit.1             # groff manual page
+├── Makefile               # C99 release, debug (ASan/UBSan), install, uninstall, clean
+├── LICENSE                # MIT License
+└── README.md              # Project overview and usage
 ```
 
 ### License
