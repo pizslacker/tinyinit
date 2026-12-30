@@ -38,9 +38,9 @@ $ ./tinyinit -c tinyinit.conf
 ```
 
 ### Configuration format
+    > # <name> <restart> <command> [args...]
 The following example excerpt is from the config-file `tinyinit.conf`:
 ```text
-# <name> <restart> <command> [args...]
 worker-a always sh -c "sleep 3; exit 0"
 worker-b always sleep 30
 oneshot  no     echo "boot complete"
