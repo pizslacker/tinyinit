@@ -15,8 +15,8 @@ worker-a always sh -c "sleep 3; exit 0"
 worker-b always sleep 30
 oneshot  no     echo "boot complete"
 ```
-Supports single (`'...'`) and double (`"..."`) quoted arguments with spaces.
-Accepts `always` / `1` / `yes` / `true` (restart on exit) or `no` / `0` / `never` / `false` (run once).
+- Supports single (`'...'`) and double (`"..."`) quoted arguments with spaces.
+- Accepts `always` / `1` / `yes` / `true` (restart on exit) or `no` / `0` / `never` / `false` (run once).
 
 
 ### Example output:
