@@ -1,0 +1,89 @@
+.TH TINYINIT 1 "December 2026" "tinyinit 1.0" "User Commands"
+.SH NAME
+tinyinit \- minimal zero-dependency C99 service supervisor and init daemon
+.SH SYNOPSIS
+.B tinyinit
+.SH DESCRIPTION
+.B tinyinit
+is a minimal, zero-dependency C99 service supervisor and
+.BR init (1)
+daemon for POSIX/Linux systems.
+It spawns configured child services via
+.BR fork (2)
+and
+.BR execvp (3),
+reaps terminated children and adopted orphan processes asynchronously on
+.BR SIGCHLD ,
+restarts exiting services after a fixed backoff delay, and performs an ordered
+graceful shutdown on
+.B SIGTERM
+or
+.BR SIGINT .
+.SH SIGNAL HANDLING
+.TP
+.B SIGCHLD
+Sets an async-signal-safe reap flag so the main loop collects all exited or
+signaled child processes with
+.BR waitpid (\-1, " &status" , " WNOHANG" )
+without leaving zombie processes.
+.TP
+.B SIGTERM ", " SIGINT
+Triggers graceful shutdown: sends
+.B SIGTERM
+to all active supervised services, waits up to 3 seconds (polling every 100 ms),
+and sends
+.B SIGKILL
+to any process still running before exiting.
+.SH SUPERVISION BEHAVIOR
+.IP \(bu 2
+Supervises up to
+.B MAX_SERVICES
+(16) configured services.
+.IP \(bu 2
+Each service marked for restart is respawned after
+.B RESTART_DELAY_S
+(2 seconds) once reaped.
+.IP \(bu 2
+Any unrecognized child PID reaped via
+.BR waitpid (2)
+is logged as an adopted orphan, making
+.B tinyinit
+suitable for PID 1 in minimal containers or chroots.
+.SH EXIT STATUS
+Returns
+.B 0
+after completing a clean shutdown on
+.B SIGTERM
+or
+.BR SIGINT .
+Returns
+.B 1
+if signal handler installation via
+.BR sigaction (2)
+fails.
+.SH EXAMPLES
+Build and run the supervisor directly:
+.PP
+.RS
+.nf
+make
+\&./tinyinit
+.fi
+.RE
+.PP
+Build with AddressSanitizer and UndefinedBehaviorSanitizer enabled:
+.PP
+.RS
+.nf
+make debug
+\&./tinyinit
+.fi
+.RE
+.SH LICENSE
+MIT License.
+.SH SEE ALSO
+.BR init (1),
+.BR sigaction (2),
+.BR waitpid (2),
+.BR fork (2),
+.BR execvp (3)
