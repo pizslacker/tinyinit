@@ -8,6 +8,14 @@
 
 Press `Ctrl+C` (`SIGINT`) to trigger the graceful `SIGTERM` → wait → `SIGKILL` shutdown sequence.
 
+### Configuration format
+```text
+# <name> <restart> <command> [args...]
+worker-a always sh -c "sleep 3; exit 0"
+worker-b always sleep 30
+oneshot  no     echo "boot complete"
+```
+
 ### Example output:
 ```bash
 $ ./tinyinit 
