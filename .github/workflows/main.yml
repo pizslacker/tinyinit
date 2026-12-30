@@ -34,3 +34,21 @@ jobs:
       - name: Smoke test shutdown under ASan/UBSan (${{ matrix.cc }})
         run: |
           timeout -s TERM 1 ./tinyinit || [ $? -eq 124 ] || [ $? -eq 0 ]
+
+  lint-man:
+    name: Manpage Lint
+    runs-on: ubuntu-latest
+  
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+  
+      - name: Install lint tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            lintian man-db groff-base
+  
+      - name: Lint tinyinit manpage
+        run: |
+          man --warnings -E UTF-8 -l tinyinit.1 > /dev/null
