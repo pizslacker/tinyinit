@@ -22,8 +22,9 @@ worker-a always sh -c "sleep 3; exit 0"
 worker-b always sleep 30
 oneshot  no     echo "boot complete"
 ```
-- Supports single (`'...'`) and double (`"..."`) quoted arguments with spaces.
-- Accepts `always` / `1` / `yes` / `true` (restart on exit) or `no` / `0` / `never` / `false` (run once).
+- `name`: Short identifier used in timestamped log prefixes.
+- `restart`: `always` (`1`, `yes`, `true`) to respawn on exit with exponential backoff, or `no` (`0`, `never`, `false`) to run once.
+- `command [args...]`: Executable and arguments passed to `execvp`. Single (`'...'`) and double (`"..."`) quotes are supported for arguments with spaces.
 
 
 ### Example output:
