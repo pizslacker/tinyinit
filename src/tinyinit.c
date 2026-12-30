@@ -18,6 +18,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include <ctype.h>
 #include <errno.h>
 #include <signal.h>
 #include <stdint.h>
@@ -30,14 +31,17 @@
 #include <unistd.h>
 
 #define MAX_SERVICES    16
+#define MAX_ARGS        32
 #define RESTART_DELAY_S 2
+#define DEFAULT_CONF    "/etc/tinyinit.conf"
 
 typedef struct {
-    const char *name;
-    char *const *argv;
-    pid_t       pid;
-    int         restart;
-    time_t      next_start;
+    char  *name;
+    char **argv;
+    size_t argc;
+    pid_t  pid;
+    int    restart;
+    time_t next_start;
 } service_t;
 
 static volatile sig_atomic_t g_stop = 0;
@@ -61,6 +65,153 @@ static int install_signals(void) {
     if (sigaction(SIGCHLD, &sa, NULL) != 0) return -1;
     if (sigaction(SIGTERM, &sa, NULL) != 0) return -1;
     if (sigaction(SIGINT,  &sa, NULL) != 0) return -1;
+    return 0;
+}
+
+static void free_services(service_t *svcs, size_t n_svcs) {
+    for (size_t i = 0; i < n_svcs; i++) {
+        free(svcs[i].name);
+        if (svcs[i].argv) {
+            for (size_t j = 0; j < svcs[i].argc; j++) {
+                free(svcs[i].argv[j]);
+            }
+            free(svcs[i].argv);
+        }
+    }
+}
+
+/* Split a line into whitespace-separated tokens, respecting 'single' and "double" quotes. */
+static int tokenize_line(char *line, char *tokens[], int max_tokens) {
+    int count = 0;
+    char *p = line;
+
+    while (*p != '\0') {
+        while (isspace((unsigned char)*p)) p++;
+        if (*p == '\0' || *p == '#') break;
+
+        if (count >= max_tokens) return -1;
+
+        char *out = p;
+        tokens[count++] = out;
+
+        while (*p != '\0' && !isspace((unsigned char)*p)) {
+            if (*p == '"' || *p == '\'') {
+                char quote = *p++;
+                while (*p != '\0' && *p != quote) {
+                    *out++ = *p++;
+                }
+                if (*p != quote) return -1; /* unmatched quote */
+                p++;
+            } else {
+                *out++ = *p++;
+            }
+        }
+
+        if (*p != '\0') p++;
+        *out = '\0';
+    }
+    return count;
+}
+
+static int parse_restart_policy(const char *s, int *out_restart) {
+    if (strcmp(s, "always") == 0 || strcmp(s, "1") == 0 ||
+        strcmp(s, "yes") == 0    || strcmp(s, "true") == 0) {
+        *out_restart = 1;
+        return 0;
+    }
+    if (strcmp(s, "no") == 0    || strcmp(s, "0") == 0 ||
+        strcmp(s, "never") == 0 || strcmp(s, "false") == 0) {
+        *out_restart = 0;
+        return 0;
+    }
+    return -1;
+}
+
+static int load_config(const char *path, service_t *svcs, size_t *out_n) {
+    FILE *fp = fopen(path, "r");
+    if (!fp) {
+        fprintf(stderr, "tinyinit: cannot open config '%s': %s\n",
+                path, strerror(errno));
+        return -1;
+    }
+
+    char line[1024];
+    size_t n = 0;
+    size_t lineno = 0;
+
+    while (fgets(line, sizeof(line), fp) != NULL) {
+        lineno++;
+
+        char *tokens[MAX_ARGS + 2];
+        int ntok = tokenize_line(line, tokens, MAX_ARGS + 2);
+        if (ntok == 0) continue; /* blank line or comment */
+
+        if (ntok < 3) {
+            fprintf(stderr,
+                    "tinyinit: %s:%zu: expected '<name> <restart> <command> [args...]'\n",
+                    path, lineno);
+            fclose(fp);
+            free_services(svcs, n);
+            return -1;
+        }
+        if (n >= MAX_SERVICES) {
+            fprintf(stderr, "tinyinit: %s:%zu: too many services (max %d)\n",
+                    path, lineno, MAX_SERVICES);
+            fclose(fp);
+            free_services(svcs, n);
+            return -1;
+        }
+
+        int restart = 0;
+        if (parse_restart_policy(tokens[1], &restart) != 0) {
+            fprintf(stderr,
+                    "tinyinit: %s:%zu: invalid restart policy '%s' (use always|no|0|1)\n",
+                    path, lineno, tokens[1]);
+            fclose(fp);
+            free_services(svcs, n);
+            return -1;
+        }
+
+        size_t argc = (size_t)(ntok - 2);
+        char *name = strdup(tokens[0]);
+        char **argv = calloc(argc + 1, sizeof(char *));
+        if (!name || !argv) {
+            free(name);
+            free(argv);
+            fclose(fp);
+            free_services(svcs, n);
+            return -1;
+        }
+
+        for (size_t i = 0; i < argc; i++) {
+            argv[i] = strdup(tokens[i + 2]);
+            if (!argv[i]) {
+                for (size_t j = 0; j < i; j++) free(argv[j]);
+                free(argv);
+                free(name);
+                fclose(fp);
+                free_services(svcs, n);
+                return -1;
+            }
+        }
+        argv[argc] = NULL;
+
+        svcs[n].name       = name;
+        svcs[n].argv       = argv;
+        svcs[n].argc       = argc;
+        svcs[n].pid        = -1;
+        svcs[n].restart    = restart;
+        svcs[n].next_start = 0;
+        n++;
+    }
+
+    fclose(fp);
+    if (n == 0) {
+        fprintf(stderr, "tinyinit: no services defined in '%s'\n", path);
+        return -1;
+    }
+
+    *out_n = n;
     return 0;
 }
 
@@ -150,36 +301,41 @@ static void shutdown_services(service_t *svcs, size_t n_svcs) {
     reap_children(svcs, n_svcs);
 }
 
-int main(void) {
+int main(int argc, char *argv[]) {
+    const char *conf_path = DEFAULT_CONF;
+
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-c") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "tinyinit: -c requires a config file path\n");
+                return 1;
+            }
+            conf_path = argv[++i];
+        } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+            fprintf(stderr, "Usage: %s [-c <config_file>]\n", argv[0]);
+            return 0;
+        } else {
+            fprintf(stderr, "tinyinit: unknown argument '%s'\n", argv[i]);
+            fprintf(stderr, "Usage: %s [-c <config_file>]\n", argv[0]);
+            return 1;
+        }
+    }
+
     if (install_signals() != 0) {
         perror("sigaction");
         return 1;
     }
 
-    /* Example supervised services */
-    static char *const worker_a_argv[] = { "sh", "-c", "sleep 5; exit 0", NULL };
-    static char *const worker_b_argv[] = { "sleep", "30", NULL };
-
     service_t services[MAX_SERVICES];
+    memset(services, 0, sizeof(services));
     size_t n_services = 0;
 
-    services[n_services++] = (service_t){
-        .name       = "worker-a",
-        .argv       = worker_a_argv,
-        .pid        = -1,
-        .restart    = 1,
-        .next_start = 0
-    };
-    services[n_services++] = (service_t){
-        .name       = "worker-b",
-        .argv       = worker_b_argv,
-        .pid        = -1,
-        .restart    = 1,
-        .next_start = 0
-    };
+    if (load_config(conf_path, services, &n_services) != 0) {
+        return 1;
+    }
 
-    printf("tinyinit: starting supervisor (pid=%ld, %zu services)\n",
-           (long)getpid(), n_services);
+    printf("tinyinit: starting supervisor (pid=%ld, config=%s, %zu services)\n",
+           (long)getpid(), conf_path, n_services);
     fflush(stdout);
 
     for (size_t i = 0; i < n_services; i++) {
@@ -205,6 +361,7 @@ int main(void) {
     }
 
     shutdown_services(services, n_services);
+    free_services(services, n_services);
     printf("tinyinit: shutdown complete\n");
     return 0;
 }
