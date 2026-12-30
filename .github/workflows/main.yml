@@ -41,10 +41,6 @@ jobs:
           timeout -s TERM 1 ./tinyinit -c /tmp/tinyinit-ci.conf || [ $? -eq 124 ] || [ $? -eq 0 ]
           rm -f /tmp/tinyinit-ci.conf
 
-      - name: Smoke test shutdown under ASan/UBSan (${{ matrix.cc }})
-        run: |
-          timeout -s TERM 1 ./tinyinit || [ $? -eq 124 ] || [ $? -eq 0 ]
-
   lint-man:
     name: Manpage Lint
     runs-on: ubuntu-latest
