@@ -9,6 +9,9 @@ It parses supervised service definitions from `/etc/tinyinit.conf` (or `-c <conf
 ```bash
 ./tinyinit [-c <config_file>]
 ```
+- `-c <config_file>`: Path to the service configuration file (defaults to `/etc/tinyinit.conf`).
+- `-l <log_file>`: Append timestamped supervisor and service output to `<log_file>` (defaults to `stdout`).
+- `-h, --help`: Print usage information and exit.
 
 Press `Ctrl+C` (`SIGINT`) to trigger the graceful `SIGTERM` → wait → `SIGKILL` shutdown sequence.
 
