@@ -38,7 +38,7 @@ $ ./tinyinit -c tinyinit.conf
 ```
 
 ### Configuration format
-    > # <name> <restart> <command> [args...]
+        > # <name> <restart> <command> [args...]
 The following example excerpt is from the config-file `tinyinit.conf`:
 ```text
 worker-a always sh -c "sleep 3; exit 0"
