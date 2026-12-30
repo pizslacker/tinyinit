@@ -5,6 +5,8 @@ tinyinit \- minimal zero-dependency C99 service supervisor and init daemon
 .B tinyinit
 .RB [ \-c
 .IR config_file ]
+.RB [ \-l
+.IR log_file ]
 .SH DESCRIPTION
 .B tinyinit
 is a minimal, zero-dependency C99 service supervisor and
@@ -15,10 +17,17 @@ child services via
 .BR fork (2)
 and
 .BR execvp (3),
-reaps terminated children and adopted orphan processes asynchronously on
+captures each service's
+.B stdout
+and
+.B stderr
+through non-blocking pipes multiplexed with
+.BR poll (2),
+prefixes output lines with ISO-8601 timestamps and the service name, reaps
+terminated children and adopted orphan processes asynchronously on
 .BR SIGCHLD ,
-restarts exiting services after a fixed backoff delay, and performs an ordered
-graceful shutdown on
+applies exponential restart backoff with a crash-loop limit, and performs an
+ordered graceful shutdown on
 .B SIGTERM
 or
 .BR SIGINT .
@@ -30,6 +39,12 @@ If omitted,
 .B tinyinit
 defaults to
 .IR /etc/tinyinit.conf .
+.TP
+.BI \-l " log_file"
+Append timestamped supervisor and service output to
+.IR log_file .
+If omitted, all log lines are written to
+.BR stdout .
 .TP
 .BR \-h ", " \-\-help
 Display usage information and exit with status
@@ -46,7 +61,7 @@ defines one service using whitespace-separated fields:
 .RE
 .TP
 .I name
-A short identifier used in supervisor log messages.
+A short identifier used in supervisor and service log prefixes.
 .TP
 .I restart
 Restart policy when the service exits or is terminated:
@@ -55,9 +70,7 @@ Restart policy when the service exits or is terminated:
 .BR 1 ,
 .BR yes ,
 .BR true )
-to respawn after
-.B RESTART_DELAY_S
-(2 seconds), or
+to respawn with exponential backoff, or
 .B no
 (or
 .BR 0 ,
@@ -73,6 +86,46 @@ Single
 and double
 .RB ( "..." )
 quotes are supported for arguments containing whitespace.
+.SH LOGGING
+Before executing a service,
+.B tinyinit
+redirects both
+.B stdout
+and
+.B stderr
+to a pipe whose read end is kept non-blocking
+.RB ( O_NONBLOCK ", " FD_CLOEXEC )
+and monitored in the main
+.BR poll (2)
+loop.
+Each emitted line is formatted as:
+.PP
+.RS
+.nf
+[YYYY-MM-DDTHH:MM:SS] [<name>] <line>
+.fi
+.RE
+.PP
+When a service exits or during shutdown, any remaining buffered bytes without a
+trailing newline are flushed before closing the pipe.
+.SH RESTART BACKOFF & CRASH-LOOP PROTECTION
+.IP \(bu 2
+Restarts begin at
+.B RESTART_DELAY_S
+(2 seconds) and double on each consecutive failure
+.RB ( 2s ", " 4s ", " 8s ", " 16s ", ..." ),
+capped at
+.B MAX_RESTART_DELAY_S
+(60 seconds).
+.IP \(bu 2
+After
+.B MAX_RESTARTS
+(5) consecutive restarts, the service is marked disabled and no longer
+respawned.
+.IP \(bu 2
+If a service remains running for at least
+.B STABLE_RUN_S
+(30 seconds) before exiting, its restart counter and backoff delay reset.
 .SH SIGNAL HANDLING
 .TP
 .B SIGCHLD
@@ -84,8 +137,8 @@ without leaving zombie processes.
 .B SIGTERM ", " SIGINT
 Triggers graceful shutdown: sends
 .B SIGTERM
-to all active supervised services, waits up to 3 seconds (polling every 100 ms),
-and sends
+to all active supervised services, drains their log pipes, waits up to 3 seconds
+(polling every 100 ms), and sends
 .B SIGKILL
 to any process still running before exiting.
 .SH SUPERVISION BEHAVIOR
@@ -118,7 +171,7 @@ or when invoked with
 .BR \-h / \-\-help .
 Returns
 .B 1
-on invalid CLI arguments, signal installation failure via
+on invalid CLI arguments, log file open failure, signal installation failure via
 .BR sigaction (2),
 or configuration parsing errors.
 .SH EXAMPLES
@@ -133,11 +186,11 @@ oneshot  no     echo "boot complete"
 .fi
 .RE
 .PP
-Run with an explicit configuration file:
+Run with an explicit configuration file and append logs to a file:
 .PP
 .RS
 .nf
-tinyinit -c ./tinyinit.conf
+tinyinit -c ./tinyinit.conf -l /tmp/tinyinit.log
 .fi
 .RE
 .PP
@@ -151,6 +204,8 @@ make debug
 .RE
 .SH SEE ALSO
 .BR init (1),
+.BR poll (2),
+.BR pipe (2),
 .BR sigaction (2),
 .BR waitpid (2),
 .BR fork (2),
