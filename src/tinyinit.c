@@ -32,6 +32,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#define MAX_SERVICES        16
+#define MAX_ARGS            32
+#define LOG_BUF_SIZE        1024
+
 #ifndef RESTART_DELAY_S
 #define RESTART_DELAY_S     2
 #endif
