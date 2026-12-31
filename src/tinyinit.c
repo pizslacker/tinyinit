@@ -35,6 +35,7 @@
 #define MAX_SERVICES        16
 #define MAX_ARGS            32
 #define LOG_BUF_SIZE        1024
+#define DEFAULT_CONF        "/etc/tinyinit.conf"
 
 #ifndef RESTART_DELAY_S
 #define RESTART_DELAY_S     2
@@ -48,8 +49,9 @@
 #define MAX_RESTARTS        5
 #endif
 
+#ifndef STABLE_RUN_S
 #define STABLE_RUN_S        30
-#define DEFAULT_CONF        "/etc/tinyinit.conf"
+#endif
 
 typedef struct {
     char  *name;
