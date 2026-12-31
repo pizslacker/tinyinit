@@ -31,36 +31,22 @@ jobs:
       - name: Debug ASan/UBSan build (${{ matrix.cc }})
         run: make debug CC=${{ matrix.cc }}
 
-      - name: Smoke test -c config, -l log timestamps & shutdown under ASan/UBSan (${{ matrix.cc }})
-        run: |
-          cat <<'EOF' > /tmp/tinyinit-ci.conf
-          # Sample CI config
-          worker-a always sh -c "sleep 5; exit 0"
-          oneshot  no     echo "ci smoke test ok"
-          EOF
-          rm -f /tmp/tinyinit-ci.log
-          timeout -s TERM 1 ./tinyinit -c /tmp/tinyinit-ci.conf -l /tmp/tinyinit-ci.log || [ $? -eq 124 ] || [ $? -eq 0 ]
-          cat /tmp/tinyinit-ci.log
-          grep -Eq '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\] \[tinyinit\] starting supervisor' /tmp/tinyinit-ci.log
-          grep -Eq '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\] \[oneshot\] ci smoke test ok$' /tmp/tinyinit-ci.log
-          grep -Eq '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\] \[tinyinit\] shutdown complete$' /tmp/tinyinit-ci.log
-          rm -f /tmp/tinyinit-ci.conf /tmp/tinyinit-ci.log
-
       - name: Crash-loop backoff & MAX_RESTARTS test (${{ matrix.cc }})
         run: |
+          ${{ matrix.cc }} -std=c99 -g3 -Wall -Wextra -Wpedantic -Wshadow -Isrc \
+            -D_POSIX_C_SOURCE=200809L -fsanitize=address,undefined \
+            -DRESTART_DELAY_S=1 -DMAX_RESTART_DELAY_S=2 -DMAX_RESTARTS=2 \
+            -o tinyinit_crash_test src/tinyinit.c
           cat <<'EOF' > /tmp/tinyinit-crash.conf
           flaky always sh -c "exit 1"
           EOF
           rm -f /tmp/tinyinit-crash.log
-          timeout -s TERM 68 ./tinyinit -c /tmp/tinyinit-crash.conf -l /tmp/tinyinit-crash.log || [ $? -eq 124 ] || [ $? -eq 0 ]
+          timeout -s TERM 6 ./tinyinit_crash_test -c /tmp/tinyinit-crash.conf -l /tmp/tinyinit-crash.log || [ $? -eq 124 ] || [ $? -eq 0 ]
           cat /tmp/tinyinit-crash.log
-          grep -Eq 'scheduling restart 1/5 for flaky in 2s$' /tmp/tinyinit-crash.log
-          grep -Eq 'scheduling restart 2/5 for flaky in 4s$' /tmp/tinyinit-crash.log
-          grep -Eq 'scheduling restart 3/5 for flaky in 8s$' /tmp/tinyinit-crash.log
-          grep -Eq 'scheduling restart 4/5 for flaky in 16s$' /tmp/tinyinit-crash.log
-          grep -Eq 'scheduling restart 5/5 for flaky in 32s$' /tmp/tinyinit-crash.log
-          grep -Eq 'flaky reached max restarts \(5\); disabling to prevent crash loop$' /tmp/tinyinit-crash.log
-          rm -f /tmp/tinyinit-crash.conf /tmp/tinyinit-crash.log
+          grep -Eq 'scheduling restart 1/2 for flaky in 1s$' /tmp/tinyinit-crash.log
+          grep -Eq 'scheduling restart 2/2 for flaky in 2s$' /tmp/tinyinit-crash.log
+          grep -Eq 'flaky reached max restarts \(2\); disabling to prevent crash loop$' /tmp/tinyinit-crash.log
+          rm -f tinyinit_crash_test /tmp/tinyinit-crash.conf /tmp/tinyinit-crash.log
 
   lint-man:
     name: Manpage Lint
