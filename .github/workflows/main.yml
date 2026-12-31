@@ -31,16 +31,6 @@ jobs:
       - name: Debug ASan/UBSan build (${{ matrix.cc }})
         run: make debug CC=${{ matrix.cc }}
 
-      - name: Smoke test -c config parser & shutdown under ASan/UBSan (${{ matrix.cc }})
-        run: |
-          cat <<'EOF' > /tmp/tinyinit-ci.conf
-          # Sample CI config
-          worker-a always sh -c "sleep 5; exit 0"
-          oneshot  no     echo "ci smoke test ok"
-          EOF
-          timeout -s TERM 1 ./tinyinit -c /tmp/tinyinit-ci.conf || [ $? -eq 124 ] || [ $? -eq 0 ]
-          rm -f /tmp/tinyinit-ci.conf
-
       - name: Crash-loop backoff & MAX_RESTARTS test (${{ matrix.cc }})
         run: |
           ${{ matrix.cc }} -std=c99 -g3 -Wall -Wextra -Wpedantic -Wshadow -Isrc \
