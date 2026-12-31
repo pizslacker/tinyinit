@@ -1,5 +1,5 @@
 /*
- * tinyinit
+ * tinyinit - minimal zero-dependency C99 service supervisor and init daemon.
  * Copyright (C) k!M/pizslacker 2026
  *
  * This program is free software: you can redistribute it and/or modify
