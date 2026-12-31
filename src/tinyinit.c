@@ -32,12 +32,18 @@
 #include <time.h>
 #include <unistd.h>
 
-#define MAX_SERVICES        16
-#define MAX_ARGS            32
-#define LOG_BUF_SIZE        1024
+#ifndef RESTART_DELAY_S
 #define RESTART_DELAY_S     2
+#endif
+
+#ifndef MAX_RESTART_DELAY_S
 #define MAX_RESTART_DELAY_S 60
+#endif
+
+#ifndef MAX_RESTARTS
 #define MAX_RESTARTS        5
+#endif
+
 #define STABLE_RUN_S        30
 #define DEFAULT_CONF        "/etc/tinyinit.conf"
 

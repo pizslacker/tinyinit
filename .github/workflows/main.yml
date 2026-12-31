@@ -31,7 +31,7 @@ jobs:
       - name: Debug ASan/UBSan build (${{ matrix.cc }})
         run: make debug CC=${{ matrix.cc }}
 
-      - name: Smoke test -c config & shutdown under ASan/UBSan (${{ matrix.cc }})
+      - name: Smoke test -c config parser & shutdown under ASan/UBSan (${{ matrix.cc }})
         run: |
           cat <<'EOF' > /tmp/tinyinit-ci.conf
           # Sample CI config
@@ -40,6 +40,23 @@ jobs:
           EOF
           timeout -s TERM 1 ./tinyinit -c /tmp/tinyinit-ci.conf || [ $? -eq 124 ] || [ $? -eq 0 ]
           rm -f /tmp/tinyinit-ci.conf
+
+      - name: Crash-loop backoff & MAX_RESTARTS test (${{ matrix.cc }})
+        run: |
+          ${{ matrix.cc }} -std=c99 -g3 -Wall -Wextra -Wpedantic -Wshadow -Isrc \
+            -D_POSIX_C_SOURCE=200809L -fsanitize=address,undefined \
+            -DRESTART_DELAY_S=1 -DMAX_RESTART_DELAY_S=2 -DMAX_RESTARTS=2 \
+            -o tinyinit_crash_test src/tinyinit.c
+          cat <<'EOF' > /tmp/tinyinit-crash.conf
+          flaky always sh -c "exit 1"
+          EOF
+          rm -f /tmp/tinyinit-crash.log
+          timeout -s TERM 6 ./tinyinit_crash_test -c /tmp/tinyinit-crash.conf -l /tmp/tinyinit-crash.log || [ $? -eq 124 ] || [ $? -eq 0 ]
+          cat /tmp/tinyinit-crash.log
+          grep -Eq 'scheduling restart 1/2 for flaky in 1s$' /tmp/tinyinit-crash.log
+          grep -Eq 'scheduling restart 2/2 for flaky in 2s$' /tmp/tinyinit-crash.log
+          grep -Eq 'flaky reached max restarts \(2\); disabling to prevent crash loop$' /tmp/tinyinit-crash.log
+          rm -f tinyinit_crash_test /tmp/tinyinit-crash.conf /tmp/tinyinit-crash.log
 
   lint-man:
     name: Manpage Lint
